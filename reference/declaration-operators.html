@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reference: Odin Declaration Operators</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+
+<h1>Reference: Odin Declaration Operators</h1>
+
+<p>The single biggest syntax shift from C/C++ to Odin. Four operators, each with a distinct job.</p>
+
+<table>
+  <tr>
+    <th>Operator</th>
+    <th>Name</th>
+    <th>What it does</th>
+    <th>C analogue</th>
+  </tr>
+  <tr>
+    <td><code>::</code></td>
+    <td>Constant declaration</td>
+    <td>Declares a <strong>compile-time</strong> constant. Value must be evaluable at compile time. Does not exist at runtime.</td>
+    <td>C <code>#define</code> (symbol resolved at compile time, not a runtime variable)</td>
+  </tr>
+  <tr>
+    <td><code>:=</code></td>
+    <td>Variable declaration (inferred type)</td>
+    <td>Declares a <strong>runtime</strong> variable, type inferred from the initializer. Shorthand for <code>x: T = v</code> when <code>T</code> is obvious.</td>
+    <td>No C89 equivalent — closest is "one line that declares and initializes"</td>
+  </tr>
+  <tr>
+    <td><code>:</code></td>
+    <td>Type annotation</td>
+    <td>Declares a variable with an explicit type, no initializer. Zero-initialized by default.</td>
+    <td>C <code>T x;</code> (but always zeroed, never garbage)</td>
+  </tr>
+  <tr>
+    <td><code>=</code></td>
+    <td>Assignment</td>
+    <td>Assigns a new value to an <em>already declared</em> variable. Not a declaration.</td>
+    <td>C <code>=</code></td>
+  </tr>
+</table>
+
+<h2>The Four Forms</h2>
+
+<pre><code>// Compile-time constant — gone after compilation
+PI :: 3.14159
+Greeting :: "Hellope"
+
+// Runtime variable, type inferred
+count := 10           // int
+name  := "Ada"        // string
+
+// Runtime variable, explicit type, zero-initialized
+total: int            // 0
+buffer: [64]u8       // 64 zero bytes
+
+// Explicit type AND initializer (most verbose form)
+ratio: f64 = 1.618</code></pre>
+
+<h2>Equivalences</h2>
+
+<p>These three lines are identical — pick by taste:</p>
+
+<pre><code>x : int = 123
+x :     = 123   // type inferred from literal
+x       := 123  // the common form</code></pre>
+
+<p>And for constants:</p>
+
+<pre><code>Y : int : 123     // explicit type
+Y :: 123          // inferred, the common form
+Y :: int(123)     // explicit cast</code></pre>
+
+<h2>The Trap That Catches C Developers</h2>
+
+<p>You will reflexively write <code>x = 10</code> expecting a declaration. It is not — it is assignment to a variable that must already exist. The compiler will refuse:</p>
+
+<pre><code>x = 10       // ERROR: `x` is not declared
+x := 10      // correct: declares and initializes
+x  = 20      // correct: assigns to the already-declared x</code></pre>
+
+<p>Mnemonic: in Odin, a colon (<code>:</code>) always means "I am creating a name." No colon means "I am using an existing name."</p>
+
+<h2>Why <code>::</code> Constants Disappear at Runtime</h2>
+
+<p>This surprises C developers who expect <code>static const int FOO = 3;</code> to be a real variable that just happens to be immutable. In Odin, <code>::</code> symbols are <em>resolved at compile time</em> and folded into the code that uses them. You cannot take the address of one, index one at runtime, or pass one by reference:</p>
+
+<pre><code>FOO :: [3]f32{1, 2, 3}
+i := 1
+x := FOO[i]    // ERROR: FOO is a compile-time constant</code></pre>
+
+<p>If you need a runtime-known immutable, use <code>:=</code> with the <code>@(rodata)</code> attribute to place it in the read-only data section:</p>
+
+<pre><code>@(rodata)
+FOO := [3]f32{1, 2, 3}   // a real runtime variable, in read-only memory
+x  := FOO[i]            // allowed</code></pre>
+
+<h2>See Also</h2>
+
+<ul>
+  <li><a href="../lessons/0002-syntax-and-basics.html">Lesson 2: Syntax and Basics</a></li>
+  <li><a href="https://odin-lang.org/docs/faq/#what-does--mean">Official FAQ: What does <code>::</code> mean?</a></li>
+  <li><a href="https://odin-lang.org/docs/faq/#what-does--mean-1">Official FAQ: What does <code>:=</code> mean?</a></li>
+  <li><a href="https://odin-lang.org/news/declaration-syntax/">Ginger Bill: On the Aesthetics of the Syntax of Declarations</a></li>
+</ul>
+
+</body>
+</html>

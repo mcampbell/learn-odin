@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lesson 2: Syntax and Basics</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+
+<h1>Lesson 2: Syntax and Basics — How Odin Relates to C/C++</h1>
+
+<p><strong>Goal:</strong> Read and write any small Odin snippet fluently by mapping its four declaration operators, type system, and <code>proc</code> syntax onto what you already know from C.</p>
+
+<h2>Why This Lesson</h2>
+
+<p>You have a working compiler and a <code>hello.odin</code>. Everything else in Odin builds on three primitives that look familiar but have just enough shift to trip you up: <strong>how you declare a name</strong>, <strong>what the types are</strong>, and <strong>how a function is spelled</strong>. Nail these now and the rest of the language reads itself.</p>
+
+<h2>The Four Declaration Operators</h2>
+
+<p>This is the single biggest syntax shift from C. Odin has <em>four</em> operators where C has one. See <a href="../reference/declaration-operators.html">the reference card</a> for the full table; the short version:</p>
+
+<table>
+  <tr><th>Operator</th><th>Job</th><th>C analogue</th></tr>
+  <tr><td><code>::</code></td><td>Compile-time constant (gone after compilation)</td><td>C <code>#define</code> (symbol resolved at compile time, not a runtime variable)</td></tr>
+  <tr><td><code>:=</code></td><td>Runtime variable, type inferred from initializer</td><td>No C89 equivalent — closest is "one line that declares and initializes"</td></tr>
+  <tr><td><code>:</code></td><td>Runtime variable, explicit type, zero-initialized</td><td>C <code>T x;</code> (but always zeroed)</td></tr>
+  <tr><td><code>=</code></td><td>Assignment to an existing variable</td><td>C <code>=</code></td></tr>
+</table>
+
+<p><strong>Mnemonic:</strong> a colon (<code>:</code>) always means "I am creating a name." No colon means "I am using an existing name." If you reflexively write <code>x = 10</code> expecting a declaration, the compiler will refuse — that is assignment to a name that must already exist.</p>
+
+<pre><code>PI :: 3.14159           // compile-time constant, no runtime storage
+count := 10             // runtime int, inferred
+total: int              // runtime int, explicitly typed, zero-initialized
+ratio: f64 = 1.618      // explicit type + initializer (most verbose form)
+total = 42              // assignment to the already-declared total</code></pre>
+
+<div class="warning">
+  <strong>C trap:</strong> <code>::</code> constants do not exist at runtime. You cannot take their address, index them with a runtime variable, or pass them by reference. If you need an immutable that lives at runtime, use <code>:=</code> with <code>@(rodata)</code>.
+</div>
+
+<h2>The Type System</h2>
+
+<p>Odin's primitive types are explicit about width and signedness, like C's <code>&lt;stdint.h&gt;</code> but as the default spelling:</p>
+
+<table>
+  <tr><th>Odin</th><th>C</th><th>Notes</th></tr>
+  <tr><td><code>i8</code> <code>i16</code> <code>i32</code> <code>i64</code> <code>i128</code></td><td><code>int8_t</code> … <code>int128_t</code></td><td>Signed integers, explicit width</td></tr>
+  <tr><td><code>u8</code> <code>u16</code> <code>u32</code> <code>u64</code> <code>u128</code></td><td><code>uint8_t</code> … <code>uint128_t</code></td><td>Unsigned, explicit width</td></tr>
+  <tr><td><code>int</code> <code>uint</code></td><td><code>intptr_t</code> / <code>uintptr_t</code></td><td>Pointer-sized — the default for integer literals</td></tr>
+  <tr><td><code>f32</code> <code>f64</code></td><td><code>float</code> <code>double</code></td><td>IEEE 754</td></tr>
+  <tr><td><code>string</code></td><td>no direct equivalent</td><td>A <em>fat pointer</em>: pointer + length, not NUL-terminated</td></tr>
+  <tr><td><code>bool</code></td><td><code>_Bool</code> / <code>bool</code></td><td><code>true</code> / <code>false</code></td></tr>
+  <tr><td><code>rune</code></td><td><code>wchar_t</code>-ish</td><td>A single Unicode code point</td></tr>
+</table>
+
+<div class="note">
+  <strong>No implicit conversions.</strong> This is one of the biggest shifts from C89, which silently widens <code>int</code> to <code>long</code>, <code>int</code> to <code>double</code>, signed to unsigned, all over the place. Odin forbids every one of those for <em>typed</em> variables:
+</div>
+
+<pre><code>a: i32 = 123
+b: i64 = a        // ERROR — won't widen i32 to i64 implicitly
+b: i64 = i64(a)   // OK — explicit cast
+
+n: i32 = 10
+f: f64 = n        // ERROR — won't widen int to float implicitly
+f: f64 = f64(n)   // OK — explicit</code></pre>
+
+<p>The rule has two halves:</p>
+
+<ul>
+  <li><strong>Untyped literals</strong> (bare numbers like <code>123</code>, <code>3.14</code>) have no fixed type. They take whatever type the context demands, as long as the value fits without precision loss. This applies to float literals too — and even to float-to-int conversions when the value is a whole number:
+    <ul>
+      <li><code>x: i8 = 123</code>, <code>y: u64 = 123</code>, <code>z: f64 = 123</code> — all compile</li>
+      <li><code>a: i32 = 1.0</code>, <code>e: u8 = 7.0</code> — whole-number float literals to integer types, fine</li>
+      <li><code>a: i32 = 3.14</code> — <strong>error</strong>: fractional part means precision loss</li>
+      <li><code>b: i8 = 300.0</code> — <strong>error</strong>: value 300 doesn't fit in <code>i8</code>'s range</li>
+    </ul>
+    No casts, no suffixes — you never write <code>123L</code> or <code>3.14f</code> like in C. The compiler reports both errors as "truncated to 'T'", which is its catch-all for "doesn't fit cleanly."
+  </li>
+  <li><strong>Typed variables</strong> never change type silently. Once a value has a type, every conversion is an explicit cast you can see: <code>i64(my_i32)</code>, <code>f64(n)</code>, <code>i32(my_f64)</code>.</li>
+</ul>
+
+<div class="tip">
+  <strong>Why this design:</strong> if you see <code>f64(n)</code> in Odin code, you <em>know</em> a conversion is happening. In C89, <code>double d = some_int;</code> hides a conversion that could surprise you about precision or signedness. Every Odin conversion is a visible act — part of the language's "reader over writer" philosophy.
+</div>
+
+<p>Variables declared without an initializer are <strong>always zero-initialized</strong> — never garbage. This is a deliberate language decision, not a debug-mode default.</p>
+
+<h2>Procedures — Odin's Functions</h2>
+
+<p>Odin calls them <em>procedures</em>, spelled <code>proc</code>. The syntax maps cleanly onto C:</p>
+
+<table>
+  <tr><th>C</th><th>Odin</th></tr>
+  <tr>
+    <td><code>int add(int a, int b) { return a + b; }</code></td>
+    <td><code>add :: proc(a: int, b: int) -&gt; int { return a + b }</code></td>
+  </tr>
+</table>
+
+<p>Breakdown of the declaration:</p>
+
+<pre><code>add  ::  proc(a: int, b: int) -&gt; int  { return a + b }
+// ^     ^    ^               ^      ^
+// |     |    |               |      body
+// |     |    |               return type (omit for void)
+// |     |    parameter list (names required, comma-separated)
+// |     keyword: this is a procedure
+// constant declaration (procedures are compile-time symbols)
+</code></pre>
+
+<p>Three things to notice, all different from C:</p>
+
+<ol>
+  <li><strong><code>add :: proc(...)</code></strong> — procedures are declared with <code>::</code> because the procedure itself is a compile-time symbol (a constant). You'll also see <code>add := proc(...) {...}</code> for anonymous/lambda procedures assigned to a variable; same effect, different intent.</li>
+  <li><strong>Parameter names are mandatory</strong> and appear in the call site's <em>type signature</em>, not just for documentation. You can call by name: <code>add(b=2, a=1)</code>.</li>
+  <li><strong>No trailing semicolon, no <code>;</code> after the body.</code></strong> Semicolons are statement separators, not terminators — Odin is newline-aware.</li>
+</ol>
+
+<h3>Named and Default Return Values</h3>
+
+<p>You can name return values, which gives you a zero-initialized local you write into, and a bare <code>return</code> returns them automatically — useful for the <code>value, err</code> pattern you'll see everywhere:</p>
+
+<pre><code>divide :: proc(a: int, b: int) -&gt; (q: int, r: int) {
+    q = a / b
+    r = a % b
+    return  // returns q and r as they stand
+}
+
+q, r := divide(17, 5)</code></pre>
+
+<h3>Default Arguments</h3>
+
+<pre><code>greet :: proc(name: string, greeting := "Hello") {
+    fmt.println(greeting, name)
+}
+greet("Ada")             // Hello Ada
+greet("Ada", "Hi")       // Hi Ada</code></pre>
+
+<h2>The <code>defer</code> Keyword</h2>
+
+<p>In C, you'd write cleanup code at every exit point, or use a <code>goto cleanup</code> pattern. Odin gives you <code>defer</code>: schedule a statement to run when the enclosing scope exits, in reverse order of deferral (last deferred runs first). It's the language-level version of the C cleanup-label idiom:</p>
+
+<pre><code>main :: proc() {
+    file, err := os.open("data.txt")
+    if err != os.ERROR_NONE {
+        return
+    }
+    defer os.close(file)   // runs no matter how main exits
+
+    // ... use file ...
+    // os.close(file) happens here automatically
+}</code></pre>
+
+<p><code>defer</code> fires on <em>any</em> exit from the scope — normal fall-through, early <code>return</code>, even a panic. Stack them and they unwind in reverse order, so the last <code>defer</code> registered runs first. This is how Odin replaces C's <code>goto cleanup</code> dance.</p>
+
+<div class="warning">
+  <strong>The catch: a <code>defer</code> only fires if control flow reached it.</strong> <code>defer</code> is not a scope-wide guarantee attached to the function — it's a statement, executed in program order like any other. If you <code>return</code> <em>before</em> the line containing <code>defer</code>, that deferral never registers, and nothing runs.
+</div>
+
+<pre><code>broken :: proc(fail: bool) {
+    if fail {
+        return              // exits here — defer below never runs
+    }
+    defer fmt.println("cleanup")   // only reached if fail == false
+    fmt.println("doing work")
+}</code></pre>
+
+<p>Verified against the compiler — put <code>defer</code> <em>after</em> an early-return guard and it's unreachable on that path:</p>
+
+<pre><code>test_early_return :: proc(early: bool) {
+    defer fmt.println("deferred: ran")   // registered immediately — line 1
+
+    if early {
+        fmt.println("returning early")
+        return                            // defer above already ran; fires now
+    }
+    fmt.println("reached end normally")
+}
+// early=true  -&gt; "returning early" then "deferred: ran"
+// early=false -&gt; "reached end normally" then "deferred: ran"</code></pre>
+
+<p>In this version <code>defer</code> is the very first line, so it's always reached and always fires — regardless of which branch returns. The rule is simply: <strong>place <code>defer</code> immediately after the resource is acquired</strong>, never after a conditional that might skip it. That's why the file-handling example above puts <code>defer os.close(file)</code> right after a successful <code>os.open</code>, not later in the function — any early return after that point still triggers the close, but a guard clause written <em>before</em> the <code>defer</code> would bypass it entirely.</p>
+
+<h2>Putting It Together</h2>
+
+<p>Read this small program end to end. It uses every concept above:</p>
+
+<pre><code>package main
+
+import "core:fmt"
+import "core:os"
+
+// Compile-time constants
+MAX_LINES :: 100
+FILENAME  :: "input.txt"
+
+// Procedure with named returns and a default argument
+count_lines :: proc(path: string, max: int = MAX_LINES) -&gt; (n: int, err: os.Error) {
+    file, open_err := os.open(path)
+    if open_err != os.ERROR_NONE {
+        err = open_err
+        return
+    }
+    defer os.close(file)
+
+    buf: [256]u8   // explicit type, zero-initialized
+    for n &lt; max {
+        bytes, read_err := os.read(file, buf[:])
+        if read_err != os.ERROR_NONE {
+            err = read_err
+            return
+        }
+        if bytes == 0 { break }
+        for c in buf[:bytes] {
+            if c == '\n' { n += 1 }
+        }
+    }
+}
+
+main :: proc() {
+    n, err := count_lines(FILENAME)
+    if err != os.ERROR_NONE {
+        fmt.eprintln("error:", err)
+        return
+    }
+    fmt.println("lines:", n)
+}</code></pre>
+
+<p>Things to notice reading it:</p>
+<ul>
+  <li><code>MAX_LINES</code> and <code>FILENAME</code> are <code>::</code> — gone after compilation, used only to name literals.</li>
+  <li><code>count_lines</code> uses named returns <code>n</code> and <code>err</code>, both zero-initialized, both returned by a bare <code>return</code> on the error paths.</li>
+  <li><code>defer os.close(file)</code> is placed <em>right after</em> the successful open, not at the end — that's the idiom. Pair the cleanup with the acquisition.</li>
+  <li><code>buf: [256]u8</code> declares a fixed-size array of 256 <code>u8</code> values — read the type right-to-left: "<code>[256]</code> of <code>u8</code>." This is Odin's spelling of C's <code>uint8_t buf[256]</code>; the length is part of the type just like in C, it just moves to the front. No initializer means guaranteed zeroed, same rule as any other declaration.</li>
+  <li><code>buf[:bytes]</code> slices the array to only the bytes read; <code>for c in</code> iterates the slice.</li>
+</ul>
+
+<h2>Your Turn — Compile This</h2>
+
+<p>Create <code>basics.odin</code> in your workspace:</p>
+
+<pre><code>package main
+
+import "core:fmt"
+
+GREETING :: "Hellope"
+
+add :: proc(a: int, b: int) -&gt; int {
+    return a + b
+}
+
+divide :: proc(a: int, b: int) -&gt; (q: int, r: int) {
+    q = a / b
+    r = a % b
+    return
+}
+
+main :: proc() {
+    total: int
+    total = add(3, 4)
+    fmt.println(GREETING, total)
+
+    q, r := divide(17, 5)
+    fmt.println("17 / 5 =", q, "remainder", r)
+}
+</code></pre>
+
+<p>Compile and run with the single-dash flag you already learned:</p>
+
+<pre><code>odin run basics.odin -file</code></pre>
+
+<p>Expected output:</p>
+<pre><code>Hellope 7
+17 / 5 = 3 remainder 2</code></pre>
+
+<p>If it runs, you've earned the win. Try changing <code>add</code>'s signature to use named returns and a bare <code>return</code> — see if you can predict the output before running it.</p>
+
+<h2>Check Yourself</h2>
+
+<p>Same number of words in each answer — no clues from length. Cover the answers, write yours, then compare.</p>
+
+<details>
+<summary><strong>Q1:</strong> Which operator declares a compile-time constant that does not exist at runtime?</summary>
+<p>&nbsp;</p>
+<p><strong>A:</strong> The double colon.</p>
+</details>
+
+<details>
+<summary><strong>Q2:</strong> Which operator declares a runtime variable with an inferred type?</summary>
+<p>&nbsp;</p>
+<p><strong>A:</strong> Colon then equals.</p>
+</details>
+
+<details>
+<summary><strong>Q3:</strong> Which operator assigns a new value to an already declared variable?</summary>
+<p>&nbsp;</p>
+<p><strong>A:</strong> A single equals sign.</p>
+</details>
+
+<details>
+<summary><strong>Q4:</strong> Are variables zero initialized or garbage when uninitialized?</summary>
+<p>&nbsp;</p>
+<p><strong>A:</strong> Zero initialized always.</p>
+</details>
+
+<details>
+<summary><strong>Q5:</strong> What keyword schedules cleanup at scope exit?</summary>
+<p>&nbsp;</p>
+<p><strong>A:</strong> The keyword is defer.</p>
+</details>
+
+<details>
+<summary><strong>Q6:</strong> Does Odin implicitly widen an <code>i32</code> to an <code>i64</code>?</summary>
+<p>&nbsp;</p>
+<p><strong>A:</strong> No it does not.</p>
+</details>
+
+<h2>What's Next</h2>
+
+<p>You can now read any small Odin program. The next step is to see how Odin organizes code into <em>packages</em> across directories, and how the <code>collection:</code> import model replaces a package manager — which ties directly back to the <code>-file</code> flag insight from lesson 1.</p>
+
+<p><strong>Next lesson:</strong> <a href="0003-packages-and-imports.html">Packages, Collections, and Imports — Odin Without a Package Manager</a></p>
+
+<h2>Primary Source</h2>
+
+<p>Read this alongside the lesson — it's the canonical reference and everything above is drawn from it:</p>
+<ul>
+  <li><a href="https://odin-lang.org/docs/overview/">Official Odin Overview — Variable declarations, Constants, Packages, Procedures</a></li>
+  <li><a href="https://odin-lang.org/docs/faq/#what-does--mean">FAQ: <code>::</code> and <code>:=</code></a> — the compile-time vs runtime distinction, in the maintainer's own words</li>
+  <li><a href="../reference/declaration-operators.html">Workspace reference: Declaration Operators</a></li>
+</ul>
+
+<div class="footer">
+  <p><strong>Have questions?</strong> Ask your teacher (Claude) about anything that's unclear. This is what I'm here for — especially the <code>::</code> vs <code>:=</code> distinction, which trips up every C developer the first week.</p>
+</div>
+
+</body>
+</html>

@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lesson 3: Packages, Collections, and Imports</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+
+<h1>Lesson 3: Packages, Collections, and Imports — Odin Without a Package Manager</h1>
+
+<p><strong>Goal:</strong> Structure a multi-file, multi-package Odin project; control what's visible outside a package; and understand the <code>-collection:</code> mechanism that replaces npm/cargo-style dependency management entirely.</p>
+
+<h2>Why This Lesson</h2>
+
+<p>You already discovered the core fact in lesson 1: <code>-file</code> is required, not optional, because <strong>Odin's compilation unit is the directory, not the file</strong>. This lesson builds directly on that. Everything about how Odin organizes code — multi-file packages, visibility, and how you pull in dependencies without a registry — falls out of that one fact.</p>
+
+<h2>A Package Is a Directory</h2>
+
+<p>All <code>.odin</code> files in a directory that declare the same <code>package name</code> are compiled as a single unit. They share every top-level declaration with each other automatically — no imports needed between them:</p>
+
+<pre><code>mypkg/
+├── math_utils.odin   // package mypkg
+└── main.odin         // package mypkg, has proc main</code></pre>
+
+<pre><code>// math_utils.odin
+package mypkg
+
+Add :: proc(a, b: int) -&gt; int {
+    return a + b
+}</code></pre>
+
+<pre><code>// main.odin
+package mypkg
+
+import "core:fmt"
+
+main :: proc() {
+    fmt.println(Add(2, 3))   // Add is visible with no import — same package
+}</code></pre>
+
+<pre><code>odin build mypkg -out:mypkg_bin
+./mypkg_bin
+// 5</code></pre>
+
+<div class="note">
+  <strong>C analogy:</strong> think of a package as one translation unit assembled from several <code>.c</code> files with a shared header — except Odin does the "shared header" part for you automatically. Every top-level name in every file of the package is visible to every other file in that package, full stop.
+</div>
+
+<h2>Visibility — What Leaks Outside the Package</h2>
+
+<p>By default, every top-level declaration is <strong>exported</strong> — visible to anyone who imports the package. This is the opposite of C, where <code>static</code> is required to hide a file-local symbol and everything else defaults to external linkage across the whole program (not just a directory).</p>
+
+<p>Odin gives you two ways to narrow visibility:</p>
+
+<table>
+  <tr><th>Attribute</th><th>Scope</th></tr>
+  <tr><td>(nothing)</td><td>Exported — visible to any package that imports this one</td></tr>
+  <tr><td><code>@(private)</code></td><td>Visible within this package only — not exported</td></tr>
+  <tr><td><code>@(private="file")</code></td><td>Visible within this <em>file</em> only — not even other files in the same package</td></tr>
+</table>
+
+<pre><code>package mathstuff
+
+Add :: proc(a, b: int) -&gt; int {          // exported
+    return a + b
+}
+
+@(private)
+secret :: proc() -&gt; int {                 // package-private
+    return 999
+}
+
+@(private="file")
+file_only :: proc() -&gt; int {              // file-private
+    return 111
+}</code></pre>
+
+<p>Verified against the compiler — calling the private proc from outside the package is a compile error, not a convention you can violate by accident:</p>
+
+<pre><code>import "../mathstuff"
+
+main :: proc() {
+    fmt.println(mathstuff.secret())
+}
+// Error: 'secret' is not exported by 'mathstuff'</code></pre>
+
+<div class="tip">
+  <strong>Why this matters for design:</strong> in C, "private" is a social contract enforced by <code>static</code> at file scope only — anything in a header is fair game project-wide. Odin's <code>@(private)</code> gives you a real package-level boundary, closer to what you'd get from a C++ class's <code>private:</code> section, but applied to an entire directory of code instead of one type.</p>
+</div>
+
+<h2>Cross-Package Imports — Relative Paths</h2>
+
+<p>Within your own project, import a sibling package by relative path:</p>
+
+<pre><code>proj/
+├── mathstuff/
+│   └── mathstuff.odin   // package mathstuff
+└── app/
+    └── main.odin        // package main, imports ../mathstuff</code></pre>
+
+<pre><code>// app/main.odin
+package main
+
+import "core:fmt"
+import "../mathstuff"
+
+main :: proc() {
+    fmt.println(mathstuff.Add(2, 3))   // 5
+}</code></pre>
+
+<p>Notice: the import path is a directory, and the name you call it by (<code>mathstuff.Add</code>) comes from that directory's <code>package</code> declaration — not from the import string. This is exactly the same relationship you already know from a C <code>#include</code> plus a naming prefix, minus the preprocessor.</p>
+
+<h2>The <code>core:</code> and <code>vendor:</code> Prefixes Are the Same Mechanism</h2>
+
+<p>You've been writing <code>import "core:fmt"</code> since lesson 1 without knowing what <code>core:</code> meant. Now you can see it: <strong>it's a named collection</strong> — a label the compiler maps to a directory, exactly like the relative-path import above but with a registered shortcut instead of a path.</p>
+
+<p><code>core</code> and <code>vendor</code> are collections built into the compiler by default, pointing at directories that ship next to the <code>odin</code> binary itself:</p>
+
+<pre><code>~/dev/Odin/
+├── core/      &lt;- import "core:fmt", "core:os", "core:thread", ...
+├── vendor/    &lt;- import "vendor:glfw", "vendor:sdl2", ...
+└── odin       &lt;- the compiler binary</code></pre>
+
+<ul>
+  <li><strong><code>core:</code></strong> — the standard library. Formatting, OS, strings, math, threading, containers. This is Odin's equivalent of C's libc plus a much larger STL-like standard library, shipped as source alongside the compiler.</li>
+  <li><strong><code>vendor:</code></strong> — bindings to popular C libraries (OpenGL, SDL2, GLFW, etc.), also shipped as source in the same repo.</li>
+</ul>
+
+<h2>Your Own Collections — This Is the "No Package Manager"</h2>
+
+<p>Here's the part that answers your original question. There is no <code>odin install some-library</code>, no lockfile, no central registry. Instead, you register your own named collection at compile time with a flag:</p>
+
+<pre><code>odin build proj2 -collection:shared=/path/to/shared_libs</code></pre>
+
+<p>This makes any directory under <code>/path/to/shared_libs</code> importable as <code>"shared:whatever"</code>:</p>
+
+<pre><code>shared_libs/
+└── greeter/
+    └── greeter.odin   // package greeter</code></pre>
+
+<pre><code>// proj2/main.odin
+package main
+
+import "shared:greeter"
+
+main :: proc() {
+    greeter.Greet("World")
+}</code></pre>
+
+<p>Verified — this compiles and runs with no manifest file anywhere:</p>
+
+<pre><code>odin build proj2 -collection:shared=/tmp/odin-test/shared_libs -out:proj2_bin
+./proj2_bin
+// Hello, World</code></pre>
+
+<div class="warning">
+  <strong>This is the whole dependency story.</strong> A "dependency" in Odin is a directory of <code>.odin</code> source files. To depend on someone else's code you: (1) get the source onto disk — <code>git clone</code>, <code>git submodule</code>, or a plain copy — and (2) point a <code>-collection:</code> flag at its parent directory, or import it by relative path if it lives inside your own project tree. There is no build step for the dependency itself (Odin compiles it as part of your build), no version resolution, and no registry to trust. Version pinning is whatever your <code>git submodule</code> commit SHA (or vendored copy) happens to be — the same trust model as vendoring in early-2000s C projects, made official instead of ad hoc.
+</div>
+
+<h3>Common Project Layout</h3>
+
+<p>Real Odin projects typically keep third-party source in a <code>vendor/</code> or <code>third_party/</code> directory inside the project (often as git submodules) and reference it by relative path, reserving <code>-collection:</code> flags for things shared <em>across</em> multiple projects on your machine:</p>
+
+<pre><code>my_project/
+├── src/
+│   └── main.odin          // package main, imports "../third_party/foo"
+├── third_party/
+│   └── foo/                // git submodule, or vendored copy
+│       └── foo.odin        // package foo
+└── build.sh                 // wraps the odin build invocation + any -collection: flags</code></pre>
+
+<p>Since there's no manifest to read dependencies from, the <code>-collection:</code> flags (if any) usually live in a small build script rather than being typed by hand each time — you'll see this pattern in most real Odin repos.</p>
+
+<h2>Your Turn — Build This</h2>
+
+<p>Recreate the three-part structure from this lesson:</p>
+
+<pre><code>mkdir -p ~/dev/learn-odin-practice/proj/mathstuff
+mkdir -p ~/dev/learn-odin-practice/proj/app
+cd ~/dev/learn-odin-practice</code></pre>
+
+<p><code>proj/mathstuff/mathstuff.odin</code>:</p>
+<pre><code>package mathstuff
+
+Add :: proc(a, b: int) -&gt; int {
+    return a + b
+}
+
+@(private)
+internal_double :: proc(x: int) -&gt; int {
+    return x * 2
+}
+
+Quadruple :: proc(x: int) -&gt; int {
+    return internal_double(internal_double(x))   // fine — same package
+}</code></pre>
+
+<p><code>proj/app/main.odin</code>:</p>
+<pre><code>package main
+
+import "core:fmt"
+import "../mathstuff"
+
+main :: proc() {
+    fmt.println(mathstuff.Add(2, 3))
+    fmt.println(mathstuff.Quadruple(3))
+}</code></pre>
+
+<pre><code>odin build proj/app -out:app
+./app</code></pre>
+
+<p>Expected output:</p>
+<pre><code>5
+12</code></pre>
+
+<p>Then try uncommenting a call to <code>mathstuff.internal_double</code> from <code>main.odin</code> and rebuild — confirm you get the same "not exported" error you saw above.</p>
+
+<h2>Check Yourself</h2>
+
+<details>
+<summary><strong>Q1:</strong> What filesystem unit does Odin treat as one compilation unit?</summary>
+<p>&nbsp;</p>
+<p><strong>A:</strong> A directory, essentially.</p>
+</details>
+
+<details>
+<summary><strong>Q2:</strong> What is the default visibility of a top-level declaration?</summary>
+<p>&nbsp;</p>
+<p><strong>A:</strong> Exported, fully public.</p>
+</details>
+
+<details>
+<summary><strong>Q3:</strong> Which attribute restricts a symbol to one file only?</summary>
+<p>&nbsp;</p>
+<p><strong>A:</strong> The file-private attribute.</p>
+</details>
+
+<details>
+<summary><strong>Q4:</strong> What is <code>core:</code> in an import path, technically?</summary>
+<p>&nbsp;</p>
+<p><strong>A:</strong> A named library collection.</p>
+</details>
+
+<details>
+<summary><strong>Q5:</strong> How do you register a custom named collection?</summary>
+<p>&nbsp;</p>
+<p><strong>A:</strong> The <code>-collection:</code> compiler flag.</p>
+</details>
+
+<details>
+<summary><strong>Q6:</strong> What does Odin use instead of a package registry?</summary>
+<p>&nbsp;</p>
+<p><strong>A:</strong> Plain vendored source directories.</p>
+</details>
+
+<h2>What's Next</h2>
+
+<p>You now know how Odin code is organized and how dependencies work without a package manager. Next: memory allocation — the <code>context.allocator</code> system, and how Odin replaces C's <code>malloc</code>/<code>free</code> pairing with something more structured.</p>
+
+<p><strong>Next lesson:</strong> Memory Allocation Paradigms — The <code>context</code> System (coming next session)</p>
+
+<h2>Primary Source</h2>
+
+<ul>
+  <li><a href="https://odin-lang.org/docs/overview/#packages">Official Odin Overview — Packages</a></li>
+  <li><a href="https://odin-lang.org/docs/overview/#file-suffixes">Official Odin Overview — File suffixes and build tags</a></li>
+  <li><code>odin help build</code> — run this yourself; the <code>-collection:</code> flag documentation is right there in the compiler's own help text.</li>
+</ul>
+
+<div class="footer">
+  <p><strong>Have questions?</strong> Ask your teacher (Claude) about anything that's unclear — especially if the vendoring/collection model feels underspecified compared to what you're used to from npm or cargo. That feeling is correct; it genuinely is a smaller, more manual system by design.</p>
+</div>
+
+</body>
+</html>

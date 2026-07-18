@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Lesson 1: Installing Odin on Linux</title>
+  <link rel="stylesheet" href="../assets/styles.css">
+</head>
+<body>
+
+<h1>Lesson 1: Installing Odin on Linux</h1>
+
+<p><strong>Goal:</strong> Get Odin installed and verify it works with a first program.</p>
+
+<h2>Why Start Here?</h2>
+
+<p>You can't learn a language without running code. This lesson gets you from zero to your first compiled Odin program in about 10 minutes. After this, you'll have a working environment for all future lessons.</p>
+
+<h2>Prerequisites</h2>
+
+<p>You'll need:</p>
+<ul>
+  <li>Linux (Ubuntu, Fedora, Arch, or similar)</li>
+  <li>A terminal and basic command-line comfort</li>
+  <li>No prior Odin knowledge required</li>
+</ul>
+
+<h2>Step 1: Install Dependencies</h2>
+
+<p>Odin requires LLVM and a C compiler. On Ubuntu, install these:</p>
+
+<pre><code>sudo apt-get install llvm clang</code></pre>
+
+<div class="note">
+  <strong>Why these?</strong> Odin compiles to LLVM IR, then uses LLVM to generate machine code. You need clang (or gcc) for linking the final binary.
+</div>
+
+<h2>Step 2: Download and Build Odin</h2>
+
+<p>Clone the Odin repository and build it from source:</p>
+
+<pre><code>cd ~/dev
+git clone https://github.com/odin-lang/Odin
+cd Odin
+make</code></pre>
+
+<p>This will take a few minutes on first build. Once complete, you'll have an <code>odin</code> binary in the <code>Odin</code> directory.</p>
+
+<div class="tip">
+  <strong>Build speed:</strong> Odin's build process is fast compared to Rust or C++. This is a design goal of the language.
+</div>
+
+<h2>Step 3: Add to PATH</h2>
+
+<p>Option A: Using <code>mise</code> (recommended for you):</p>
+
+<div class="note">
+  <strong>No Odin plugin exists</strong> in the mise registry, so there's no <code>mise use odin@...</code> tool-version syntax to install it. Instead, add the Odin directory to PATH via <code>mise.toml</code> in whichever project you're working on:
+</div>
+
+<pre><code># In your project directory:
+cat >> mise.toml << 'TOML'
+[env]
+_.path = ["~/dev/Odin"]
+TOML
+
+# Then verify:
+odin version</code></pre>
+
+<p>This scopes <code>odin</code> onto PATH only within that project directory (mise's per-directory env activation).</p>
+
+<p>Option B: Manual PATH (works everywhere, simpler for a single global install):</p>
+
+<pre><code># Add to ~/.bashrc or ~/.zshrc
+export PATH="$PATH:$HOME/dev/Odin"
+
+# Then reload:
+source ~/.bashrc  # or ~/.zshrc
+
+# Verify:
+odin version</code></pre>
+
+<p>You should see the Odin version and build information.</p>
+
+<h2>Step 4: Your First Program</h2>
+
+<p>Create a new file called <code>hello.odin</code>:</p>
+
+<pre><code>package main
+
+import "core:fmt"
+
+main :: proc() {
+    fmt.println("Hello, Odin!")
+}</code></pre>
+
+<p>Compile and run it:</p>
+
+<pre><code>odin build hello.odin -file
+./hello</code></pre>
+
+<p>You should see: <code>Hello, Odin!</code></p>
+
+<h2>Understanding What Just Happened</h2>
+
+<p>Let's break down that program:</p>
+
+<table>
+  <tr>
+    <th>Part</th>
+    <th>Meaning</th>
+  </tr>
+  <tr>
+    <td><code>package main</code></td>
+    <td>This is your main package. Every Odin program needs one.</td>
+  </tr>
+  <tr>
+    <td><code>import "core:fmt"</code></td>
+    <td>Import Odin's formatting library (like C's stdio, or Rust's println macro).</td>
+  </tr>
+  <tr>
+    <td><code>main :: proc()</code></td>
+    <td>Define the main procedure (function). <code>::</code> is the declaration operator.</td>
+  </tr>
+  <tr>
+    <td><code>fmt.println(...)</code></td>
+    <td>Call the println function from the fmt library.</td>
+  </tr>
+</table>
+
+<div class="note">
+  <strong>Familiar to C developers:</strong> This is essentially C's <code>#include &lt;stdio.h&gt;</code> + <code>int main() { printf(...) }</code>, but with Odin syntax.
+</div>
+
+<div class="tip">
+  <strong>Why <code>-file</code>?</strong> Odin normally compiles packages (directories), not loose files. The <code>-file</code> flag tells the compiler to treat a single <code>.odin</code> file as a self-contained package — handy for quick experiments. Once you're building real projects, you'll compile directories instead (covered in a later lesson).
+</div>
+
+<h2>Troubleshooting</h2>
+
+<p><strong>Error: "odin: command not found"</strong></p>
+<p>Make sure you added Odin to PATH and reloaded your shell. Try: <code>~/dev/Odin/odin version</code></p>
+
+<p><strong>Error: "clang: command not found"</strong></p>
+<p>Reinstall your C compiler (clang or gcc).</p>
+
+<p><strong>Error: "LLVM not found"</strong></p>
+<p>Reinstall LLVM. Odin needs LLVM 17 or newer.</p>
+
+<p><strong>Error: "fatal error: 'atomic' file not found" (during <code>make</code>)</strong></p>
+<p>This happens when your system has a newer gcc's runtime (e.g. <code>libgcc-14-dev</code>) but is missing that version's C++ standard headers. Install the matching package:</p>
+<pre><code># Check installed gcc versions:
+ls /usr/lib/gcc/x86_64-linux-gnu/
+
+# Install matching libstdc++ dev headers (adjust version number):
+sudo apt-get install libstdc++-14-dev</code></pre>
+<p>Verify the fix by checking <code>/usr/include/c++/</code> now lists that version, then re-run <code>make</code>.</p>
+
+<h2>IDE & Editor Support (Optional)</h2>
+
+<h3>JetBrains IDEs (CLion, IntelliJ IDEA)</h3>
+
+<p>JetBrains products have good Odin support:</p>
+
+<ol>
+  <li>Install the <strong>Odin Language</strong> plugin:
+    <ul>
+      <li>Settings → Plugins → Search for "Odin Language"</li>
+      <li>Install and restart your IDE</li>
+    </ul>
+  </li>
+  <li>Configure the Odin compiler path:
+    <ul>
+      <li>Settings → Languages & Frameworks → Odin</li>
+      <li>Set Compiler Path to: <code>~/dev/Odin/odin</code></li>
+    </ul>
+  </li>
+  <li>You get syntax highlighting, basic code completion, and error checking</li>
+</ol>
+
+<p>CLion is particularly good for Odin since it's designed for C/C++ development — the language concepts map well.</p>
+
+<h3>Doom Emacs</h3>
+
+<p>Doom Emacs has Odin support via the <code>odin</code> module:</p>
+
+<ol>
+  <li>Add to your <code>init.el</code>:
+    <pre><code>:lang
+  ...
+  odin          ; write fast, expressive code in Odin</code></pre>
+  </li>
+  <li>Run <code>doom sync</code> to install dependencies</li>
+  <li>Restart Emacs</li>
+</ol>
+
+<p>You'll get syntax highlighting and LSP support if you configure the Odin Language Server.</p>
+
+<h3>Optional: Odin Language Server (LSP)</h3>
+
+<p>For better IDE features (go-to-definition, refactoring), consider setting up the Odin LSP:</p>
+
+<pre><code>cd ~/dev/Odin
+./odin build tools/odinfmt -o bin/odinfmt
+# LSP may be available depending on your Odin version
+# Check: odin help</code></pre>
+
+<p>Then configure your editor to use the LSP. This is optional for getting started, but useful as you write more code.</p>
+
+<div class="tip">
+  <strong>Recommendation:</strong> Start with just syntax highlighting. Once you're comfortable with Odin, adding LSP support will give you better tooling.
+</div>
+
+<h2>Next Steps</h2>
+
+<p>Now that you have Odin working and (optionally) an editor configured, you're ready to learn the fundamentals.</p>
+
+<p><strong>Next lesson:</strong> <a href="0002-syntax-and-basics.html">Syntax and Basics — How Odin Relates to C/C++</a></p>
+
+<h2>Resources</h2>
+
+<ul>
+  <li><a href="https://odin-lang.org/docs/">Official Odin Documentation</a></li>
+  <li><a href="https://github.com/odin-lang/Odin">Odin GitHub Repository</a></li>
+</ul>
+
+<div class="footer">
+  <p><strong>Have questions?</strong> Ask your teacher (Claude) about anything that's unclear. This is what I'm here for.</p>
+  <p>Learning record: This lesson establishes your development environment. Once you've verified that <code>./hello</code> runs, you're ready to move forward.</p>
+</div>
+
+</body>
+</html>
